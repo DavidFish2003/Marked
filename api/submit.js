@@ -17,7 +17,8 @@ export default handler(async (req) => {
   }
   const input = {
     name: String(body.name || "").trim().slice(0, 40) || "Anonymous",
-    mode: body.mode === "dump" ? "dump" : body.mode === "both" ? "both" : "quiz",
+    // The creator's choice wins; older quizzes without one fall back to what the taker sent.
+    mode: quiz.settings?.mode || (body.mode === "dump" ? "dump" : body.mode === "both" ? "both" : "quiz"),
     answers,
     times: body.times || {},
     brainDump: typeof body.brainDump === "string" ? body.brainDump.slice(0, 12000) : null,

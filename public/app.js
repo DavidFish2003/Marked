@@ -103,7 +103,8 @@ const PRESETS = {
   retention: ["mcq", "true_false", "fill_blank"],
   understanding: ["short_answer", "explain"],
 };
-const setup = LS.get("marked.setup", { count: 10, difficulty: "medium", types: PRESETS.mixed, focus: "" });
+const setup = { count: 10, difficulty: "medium", types: PRESETS.mixed, focus: "", mode: "quiz", timed: false, ...LS.get("marked.setup", {}) };
+const MODE_NAME = { quiz: "Questions", both: "Brain dump, then questions", dump: "Brain dump only" };
 
 function showHome() {
   document.title = "Marked — test what you kept from a video";
@@ -160,6 +161,19 @@ function showHome() {
             </div>
             <div class="help">Retention questions check facts you can recall. Understanding questions ask you to explain ideas in your own words.</div>
           </div>
+        </div>
+        <div class="row">
+          <span class="label">How it's taken</span>
+          <div>
+            <div class="seg" data-k="mode">
+              ${Object.entries(MODE_NAME).map(([k, v]) => `<button type="button" data-v="${k}" aria-pressed="${setup.mode === k}">${v}</button>`).join("")}
+            </div>
+            <div class="help">A brain dump asks people to write down everything they remember before seeing any questions. It's the toughest test of retention.</div>
+          </div>
+        </div>
+        <div class="row">
+          <span class="label">Timer</span>
+          <label class="toggle"><input type="checkbox" id="timedSet" ${setup.timed ? "checked" : ""}/> Put each question on the clock</label>
         </div>
         <div class="row">
           <label class="label" for="focus">Focus <span class="muted">(optional)</span></label>
@@ -281,6 +295,7 @@ function showHome() {
     e.preventDefault();
     err.textContent = "";
     setup.focus = document.getElementById("focus").value.trim();
+    setup.timed = document.getElementById("timedSet").checked;
     save();
     const link = url.value.trim();
     lastUrl = link;
@@ -378,8 +393,15 @@ async function showIntro(id) {
   const shareUrl = `${location.origin}/q/${id}`;
   const v = quiz.video || {};
   const n = quiz.questions.length;
-  const types = [...new Set(quiz.questions.map((q) => TYPE_NAME[q.type]))];
-  const pref = LS.get("marked.take", { mode: "quiz", timed: false, name: "" });
+  const set = quiz.settings || {};
+  const mode = set.mode || "quiz";
+  const timed = set.timed === true;
+  const pref = LS.get("marked.take", { name: "" });
+  const what = {
+    quiz: `${n} questions, one at a time.`,
+    both: `First, write down everything you remember from the video. Then answer ${n} questions.`,
+    dump: "Write down everything you remember from the video. You're marked on how many of its key ideas you recall.",
+  }[mode];
 
   mount(`
     <section class="intro">
@@ -388,63 +410,44 @@ async function showIntro(id) {
           ${v.thumbnail ? `<img src="${esc(v.thumbnail)}" alt="" />` : ""}
           <div><div style="font:20px/1.25 var(--serif)">${esc(v.title)}</div><div class="muted" style="font-size:14px">${esc(v.author || "")}${v.id ? ` · <a href="${ytLink(v.id)}" target="_blank" rel="noopener">open on YouTube</a>` : ""}</div></div>
         </div>` : ""}
-      <div class="facts">
-        <span><b>${n}</b> questions</span>
-        <span><b>${esc(quiz.settings?.difficulty || "medium")}</b> difficulty</span>
-        <span>${esc(types.join(", "))}</span>
-      </div>
 
-      ${mine ? `<div class="share"><span class="muted" style="font-size:14px">Send this to anyone to test them on the same video:</span><code>${esc(shareUrl)}</code><button class="btn small ghost" id="copyShare">Copy link</button></div>` : ""}
+      ${mine ? `
+        <div class="share"><span class="muted" style="font-size:14px">Send this link to anyone you want to test. They'll only see the paper, a box for their name, and the leaderboard.</span><code>${esc(shareUrl)}</code><button class="btn small ghost" id="copyShare">Copy link</button></div>
+        <div class="facts" style="margin-top:18px">
+          <span><b>${n}</b> questions</span>
+          <span><b>${esc(set.difficulty || "medium")}</b> difficulty</span>
+          <span>${esc([...new Set(quiz.questions.map((q) => TYPE_NAME[q.type]))].join(", "))}</span>
+          <span>${esc(MODE_NAME[mode])}</span>
+          <span>${timed ? "Timed" : "Untimed"}</span>
+        </div>` : ""}
 
-      <div class="settings" style="margin-top:28px">
+      <p class="lede" style="margin-top:26px">${esc(what)}${timed ? " Each question is on the clock." : ""}</p>
+
+      <div class="settings" style="margin-top:12px">
         <div class="row">
           <label class="label" for="name">Your name</label>
-          <div><input id="name" class="box" maxlength="40" placeholder="So others can see your score" value="${esc(pref.name)}" /></div>
-        </div>
-        <div class="row">
-          <span class="label">How to take it</span>
-          <div>
-            <div class="seg" id="mode">
-              <button type="button" data-v="quiz">Questions</button>
-              <button type="button" data-v="both">Brain dump, then questions</button>
-              <button type="button" data-v="dump">Brain dump only</button>
-            </div>
-            <div class="help" id="modeHelp"></div>
-          </div>
-        </div>
-        <div class="row">
-          <span class="label">Timer</span>
-          <label class="toggle"><input type="checkbox" id="timed" ${pref.timed ? "checked" : ""}/> Put each question on the clock</label>
+          <div><input id="name" class="box" maxlength="40" placeholder="Shown on the leaderboard" value="${esc(pref.name)}" /></div>
         </div>
       </div>
       <div class="actions">
-        <button class="btn" id="start">Start →</button>
+        <button class="btn" id="start">${mine ? "Take it yourself →" : "Start →"}</button>
         <span class="hint">No peeking at the video until you're done.</span>
       </div>
+      <div class="err" id="err"></div>
     </section>
     <section class="section" id="boardWrap"></section>
   `);
 
-  const help = {
-    quiz: `${n} questions, one at a time.`,
-    both: `First write down everything you remember with no prompts (the toughest test of retention), then answer the ${n} questions.`,
-    dump: "Write down everything you remember with no prompts. Graded on how many of the video's key ideas you recall.",
-  };
-  let mode = pref.mode;
-  const modeEl = document.getElementById("mode");
-  const syncMode = () => {
-    modeEl.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === mode));
-    document.getElementById("modeHelp").textContent = help[mode];
-  };
-  syncMode();
-  modeEl.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { mode = b.dataset.v; syncMode(); } });
   document.getElementById("copyShare")?.addEventListener("click", () => copy(shareUrl));
-  document.getElementById("start").addEventListener("click", () => {
-    const name = document.getElementById("name").value.trim();
-    const timed = document.getElementById("timed").checked;
-    LS.set("marked.take", { mode, timed, name });
+  const nameEl = document.getElementById("name");
+  const start = () => {
+    const name = nameEl.value.trim();
+    if (!name) { document.getElementById("err").textContent = "Type your name first, so your score shows on the leaderboard."; nameEl.focus(); return; }
+    LS.set("marked.take", { name });
     take(quiz, { mode, timed, name });
-  });
+  };
+  document.getElementById("start").addEventListener("click", start);
+  nameEl.addEventListener("keydown", (e) => { if (e.key === "Enter") start(); });
   renderBoard(id, null);
 }
 

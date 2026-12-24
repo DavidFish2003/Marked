@@ -19,6 +19,8 @@ export default handler(async (req) => {
     difficulty: ["easy", "medium", "hard", "mixed"].includes(s.difficulty) ? s.difficulty : "medium",
     types: (Array.isArray(s.types) ? s.types : TYPES).filter((t) => TYPES.includes(t)),
     focus: String(s.focus || "").slice(0, 300),
+    mode: ["quiz", "both", "dump"].includes(s.mode) ? s.mode : "quiz",
+    timed: s.timed === true,
   };
   if (!settings.types.length) settings.types = TYPES;
 
