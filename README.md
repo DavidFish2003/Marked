@@ -22,3 +22,7 @@ vercel env add GEMINI_API_KEY production
 vercel blob create-store marked-store --access private --yes
 vercel deploy --prod
 ```
+
+## Daily limits
+
+To protect the free Gemini allowance, each visitor (identified by a hash of their IP address) can create 8 papers and hand in 30 papers a day, and the whole site can create 60 papers a day. Change these with the environment variables `LIMIT_CREATES_PER_PERSON`, `LIMIT_SUBMITS_PER_PERSON` and `LIMIT_CREATES_SITE`.

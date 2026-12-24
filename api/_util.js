@@ -4,8 +4,8 @@ export const handler = (fn) => ({
   async fetch(req) {
     try { return await fn(req); }
     catch (err) {
-      console.error(err);
-      return fail(err?.message || "Something went wrong.", err?.code === "RATE_LIMIT" ? 429 : 500, err?.code);
+      if (err?.code !== "LIMIT") console.error(err);
+      return fail(err?.message || "Something went wrong.", err?.status || (err?.code === "RATE_LIMIT" ? 429 : 500), err?.code);
     }
   },
 });

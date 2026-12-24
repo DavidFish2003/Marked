@@ -2,6 +2,7 @@ import { parseVideoId, getMeta } from "../lib/youtube.mjs";
 import { store, json, fail, newId, publicQuiz } from "../lib/store.mjs";
 import { generateQuiz } from "../lib/ai.mjs";
 import { handler } from "./_util.js";
+import { checkQuota } from "../lib/quota.mjs";
 
 const TYPES = ["mcq", "true_false", "fill_blank", "short_answer", "explain"];
 const MAX_CHARS = 300_000;
@@ -29,6 +30,7 @@ export default handler(async (req) => {
   if (!videoId && transcript.length < 200) return fail("Paste a YouTube link (or a transcript).");
   if (transcript.length > MAX_CHARS) transcript = transcript.slice(0, MAX_CHARS);
 
+  const record = await checkQuota(req, "create");
   const meta = videoId ? await getMeta(videoId) : {};
   const q = await generateQuiz({
     videoUrl: videoId ? `https://www.youtube.com/watch?v=${videoId}` : null,
@@ -53,5 +55,6 @@ export default handler(async (req) => {
     createdAt: Date.now(),
   };
   await store("quizzes").setJSON(quiz.id, quiz);
+  await record();
   return json({ quiz: publicQuiz(quiz) });
 });

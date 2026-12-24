@@ -1,6 +1,7 @@
 import { store, json, fail, newId } from "../lib/store.mjs";
 import { gradeAttempt } from "../lib/grading.mjs";
 import { handler } from "./_util.js";
+import { checkQuota } from "../lib/quota.mjs";
 
 export default handler(async (req) => {
   if (req.method !== "POST") return fail("POST only", 405);
@@ -24,6 +25,7 @@ export default handler(async (req) => {
     brainDump: typeof body.brainDump === "string" ? body.brainDump.slice(0, 12000) : null,
     totalSeconds: +body.totalSeconds || null,
   };
+  const record = await checkQuota(req, "submit");
   const graded = await gradeAttempt(quiz, input);
   const report = {
     id: newId(10),
@@ -44,5 +46,6 @@ export default handler(async (req) => {
     totalSeconds: input.totalSeconds, createdAt: report.createdAt,
   });
   await attempts.setJSON(quiz.id, list.slice(-500));
+  await record();
   return json({ report });
 });
